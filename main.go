@@ -99,7 +99,7 @@ func readPacket(r io.Reader) ([]byte, error) {
 
 func relay(ctx context.Context, conn net.Conn) error {
 	defer conn.Close()
-	var creds = getCreds(conn)
+	var creds = msys2sock.ClientCreds(conn)
 	f, err := namedpipe.Open(winAgentPipe)
 	if err != nil {
 		return err
@@ -135,12 +135,4 @@ func relay(ctx context.Context, conn net.Conn) error {
 		}
 	}
 	return nil
-}
-
-func getCreds(conn net.Conn) msys2sock.Creds {
-	c, ok := conn.(*msys2sock.Conn)
-	if !ok {
-		return msys2sock.Creds{}
-	}
-	return c.ClientCreds()
 }
