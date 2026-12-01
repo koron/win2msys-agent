@@ -10,12 +10,26 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"syscall"
+	"path/filepath"
 
 	"github.com/koron-go/msys2sock"
+	"github.com/koron/win2msys-agent/internal/namedpipe"
 )
 
-var debugDump = false
+const winAgentPipe = `\\.\pipe\openssh-ssh-agent`
+
+var (
+	debugLog   = false
+	socketName = filepath.Join(homeDir(), ".ssh", "agent", "win2msys-agent.sock")
+)
+
+func homeDir() string {
+	d, err := os.UserHomeDir()
+	if err != nil {
+		panic(err.Error())
+	}
+	return d
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -27,7 +41,14 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	ln, err := msys2sock.Listen("win2msys.sock")
+	if debugLog {
+		log.Printf("socketName=%s", socketName)
+	}
+	if err := os.MkdirAll(filepath.Dir(socketName), 0700); err != nil {
+		return err
+	}
+
+	ln, err := msys2sock.Listen(socketName)
 	if err != nil {
 		return err
 	}
@@ -35,6 +56,7 @@ func run(ctx context.Context) error {
 		<-ctx.Done()
 		ln.Close()
 	}()
+
 	for {
 		if err := ctx.Err(); err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -44,6 +66,9 @@ func run(ctx context.Context) error {
 		}
 		conn, err := ln.Accept()
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
 			return err
 		}
 		go func() {
@@ -75,7 +100,7 @@ func readPacket(r io.Reader) ([]byte, error) {
 func relay(ctx context.Context, conn net.Conn) error {
 	defer conn.Close()
 	var creds = getCreds(conn)
-	f, err := openNamedPipe(`\\.\pipe\openssh-ssh-agent`)
+	f, err := namedpipe.Open(winAgentPipe)
 	if err != nil {
 		return err
 	}
@@ -93,7 +118,7 @@ func relay(ctx context.Context, conn net.Conn) error {
 		if err != nil {
 			return err
 		}
-		if debugDump {
+		if debugLog {
 			log.Printf("%+v: client -> agent: %x\n", creds, req)
 		}
 
@@ -105,7 +130,7 @@ func relay(ctx context.Context, conn net.Conn) error {
 		if err != nil {
 			return err
 		}
-		if debugDump {
+		if debugLog {
 			log.Printf("%+v: client <- agent: %x\n", creds, resp)
 		}
 	}
@@ -118,22 +143,4 @@ func getCreds(conn net.Conn) msys2sock.Creds {
 		return msys2sock.Creds{}
 	}
 	return c.ClientCreds()
-}
-
-func openNamedPipe(name string) (*os.File, error) {
-	ptr, err := syscall.UTF16PtrFromString(name)
-	if err != nil {
-		return nil, err
-	}
-	h, err := syscall.CreateFile(ptr,
-		syscall.GENERIC_READ|syscall.GENERIC_WRITE,
-		0,
-		nil,
-		syscall.OPEN_EXISTING,
-		syscall.FILE_ATTRIBUTE_NORMAL,
-		0)
-	if err != nil {
-		return nil, fmt.Errorf("failed to CreateFile: %w", err)
-	}
-	return os.NewFile(uintptr(h), name), nil
 }
