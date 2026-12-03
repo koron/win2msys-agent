@@ -1,3 +1,4 @@
+// Package namedpipe provides named pipe for Windows
 package namedpipe
 
 import (
