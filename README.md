@@ -7,7 +7,21 @@
 Windows 付属の OpenSSH の ssh-agent を MSYS2 の ssh から利用するリレーエージェント
 
 実行すると、名前付きパイプ `\\.\pipe\openssh-ssh-agent` を
-MSYS2 の UNIX ドメインソケット `win2msys.sock` としてブリッジする。
+MSYS2 の UNIX ドメインソケット `%USERPROFILE%\.ssh\agent\win2msys-agent.sock` としてブリッジする。
 
-環境変数 `SSH_AUTH_SOCK` にこの `win2msys.sock` を設定すれば、
+環境変数 `SSH_AUTH_SOCK` にこの `win2msys-agent.sock` のパスを設定すれば、
 MSYS2 の ssh が利用できるようになる。
+
+設定例:
+
+```cmd
+SET SSH_AUTH_SOCK="%USERPROFILE%\.ssh\agent\win2msys-agent.sock"
+```
+
+```bash
+export SSH_AUTH_SOCK="$USERPROFILE\\.ssh\\agent\\win2msys-agent.sock"
+```
+
+注意点として、環境変数 `SSH_AUTH_SOCK` を上記のように設定しておくと、
+Windows に付属の ssh は正しく機能しなくなる。
+`~/.bash_local` などで設定することで、 MSYS2 環境においてのみ機能するようにしておくと良い。
