@@ -50,6 +50,9 @@ func run(ctx context.Context) error {
 
 	ln, err := msys2sock.Listen(socketName)
 	if err != nil {
+		if os.IsExist(err) {
+			return fmt.Errorf("another win2msys-agent might already be running: %w", err)
+		}
 		return err
 	}
 	go func() {
