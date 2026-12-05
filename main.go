@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"time"
 
 	"github.com/koron-go/msys2sock"
 	"github.com/koron/win2msys-agent/internal/namedpipe"
@@ -50,10 +51,23 @@ func run(ctx context.Context) error {
 
 	ln, err := msys2sock.Listen(socketName)
 	if err != nil {
-		if os.IsExist(err) {
-			return fmt.Errorf("another win2msys-agent might already be running: %w", err)
+		if !os.IsExist(err) {
+			return err
 		}
-		return err
+		// Check and remove staled socket, and retry.
+		conn, err := msys2sock.DialTimeout(socketName, 3*time.Second)
+		if err == nil {
+			conn.Close()
+			return fmt.Errorf("another win2msys-agent might already be running on %s", socketName)
+		}
+		err = os.Remove(socketName)
+		if err != nil {
+			return err
+		}
+		ln, err = msys2sock.Listen(socketName)
+		if err != nil {
+			return err
+		}
 	}
 	go func() {
 		<-ctx.Done()
@@ -102,7 +116,7 @@ func readPacket(r io.Reader) ([]byte, error) {
 
 func relay(ctx context.Context, conn net.Conn) error {
 	defer conn.Close()
-	var creds = msys2sock.ClientCreds(conn)
+	var creds = msys2sock.PeerCreds(conn)
 	f, err := namedpipe.Open(winAgentPipe)
 	if err != nil {
 		return err
